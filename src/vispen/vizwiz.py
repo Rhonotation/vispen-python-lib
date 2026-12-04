@@ -213,7 +213,7 @@ class Polygon(Shape):
     def shift(self, point: Coord) -> None:
         """Shift the polygon by a coordinate acting as a vector."""
         self.origin = self.origin + point
-        self.points = [point + point for point in self.points]
+        self.points = [z + point for z in self.points]
 
     def draw(self, master: "Display | Screen", specs: Optional[Dict[str, Any]] = None, shift: Coord = Coord(0, 0)) -> None:
         """Draw the polygon using the given master."""
@@ -1097,3 +1097,6 @@ class Mouse:
             return output
         else:
             return "none"
+
+class Keyboard:
+    '''Class for keyboards'''

@@ -21,7 +21,7 @@ vizwiz.add_display(display)
 
 button = Object(
     master=display,
-    origin=Coord(9,6.5),
+    origin=Coord(0,0),
     id="button"
 ) # We create a button object. Now it's time to give it its shape.
 

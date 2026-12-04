@@ -167,16 +167,13 @@ while True:
         xvel -= 0.02
     player.shift(Coord(xvel, 0))
     collisions = get_collisions(player, level_object)
-    if 1 in collisions or 3 in collisions or player.origin.x < 0 or player.origin.x > 12:
-        if player.origin.x < 0 or player.origin.x > 12:
-            edge = True
-        else:
-            edge = False
+    if 1 in collisions or 3 in collisions or player.origin.x < 0 or player.origin.x > 11.1:
+        edge = player.origin.x < 0 or player.origin.x > 11.1
         if 1 in collisions:
             s = -0.25 * abs(xvel)/(xvel)
         if 3 in collisions:
             s = 0
-        while 1 in collisions or 3 in collisions or player.origin.x < 0 or player.origin.x > 12:
+        while 1 in collisions or 3 in collisions or player.origin.x < 0 or player.origin.x > 11.1:
             player.shift(Coord(-abs(xvel)/(300 * xvel), 0))
             collisions = get_collisions(player, level_object)
         player.shift(Coord(-abs(xvel)/(300 * xvel), 0))
