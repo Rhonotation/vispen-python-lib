@@ -1,7 +1,6 @@
 import time
 import sys
 import os
-import keyboard
 sys.path.append(os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from vispen.vizwiz import (
@@ -12,7 +11,8 @@ from vispen.vizwiz import (
     Coord,
     Rect,
     Hitbox,
-    HitboxRect
+    HitboxRect,
+    Keyboard
 )
 
 engine = Engine() # First step, creating the engine
@@ -26,6 +26,10 @@ display = Display(
     scale=50
 ) # This is how you create the display.
 vizwiz.add_display(display)
+keyboard_0 = Keyboard(vizwiz.screen) # This is how you create the keyboard. The 0 is simply an identifier. It is really not required.
+keyboard_0.hook_button("Up")
+keyboard_0.hook_button("Right")
+keyboard_0.hook_button("Left")
 
 #Presetting
 global level
@@ -155,15 +159,15 @@ while True:
             else:
                 falling = 5
         yvel = 0
-    if keyboard.is_pressed('up') and falling <= 4:
+    if keyboard_0.down("Up") and falling <= 4:
         yvel = 0.07
     if 6 in collisions:
         yvel = 0.13
     if 7 in collisions:
         yvel = 0.17
-    if keyboard.is_pressed('right'):
+    if keyboard_0.down("Right"):
         xvel += 0.02
-    if keyboard.is_pressed('left'):
+    if keyboard_0.down("Left"):
         xvel -= 0.02
     player.shift(Coord(xvel, 0))
     collisions = get_collisions(player, level_object)
@@ -178,7 +182,7 @@ while True:
             collisions = get_collisions(player, level_object)
         player.shift(Coord(-abs(xvel)/(300 * xvel), 0))
         xvel = 0
-        if keyboard.is_pressed('up') and not edge:
+        if keyboard_0.down("Up") and not edge:
             yvel = 0.07
             xvel = s
     engine.draw_frame()

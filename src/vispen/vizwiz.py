@@ -1099,4 +1099,34 @@ class Mouse:
             return "none"
 
 class Keyboard:
-    '''Class for keyboards'''
+    '''Class for keyboards.'''
+    def __init__(self, screen: turtle._Screen) -> None:
+        '''Initialize the keyboard.'''
+        self.screen = screen
+        self.keystamps = {}
+        self.keystates = {}
+
+    def hook_button(self, keyname):
+        '''Hook a button to press and release functions.'''
+        self.keystamps[keyname] = time.time()
+        self.keystates[keyname] = False
+        self.screen.onkeypress(lambda: self.presskey(keyname), keyname)
+        self.screen.onkeyrelease(lambda: self.releasekey(keyname), keyname)
+        self.screen.listen()
+
+    def presskey(self, keyname):
+        '''Handle key press event.'''
+        self.keystates[keyname] = True
+        self.keystamps[keyname] = time.time()
+
+    def releasekey(self, keyname):
+        '''Handle key release event.'''
+        self.keystates[keyname] = False
+
+    def down(self, keyname):
+        '''Check if a key is currently pressed down.'''
+        return self.keystates.get(keyname, False)
+
+    def up(self, keyname):
+        '''Check if a key is currently released.'''
+        return not self.keystates.get(keyname, True)
