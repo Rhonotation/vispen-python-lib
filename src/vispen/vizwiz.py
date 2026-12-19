@@ -1106,7 +1106,7 @@ class Keyboard:
         self.keystamps = {}
         self.keystates = {}
 
-    def hook_button(self, keyname):
+    def hook_button(self, keyname: str) -> None:
         '''Hook a button to press and release functions.'''
         self.keystamps[keyname] = time.time()
         self.keystates[keyname] = False
@@ -1114,19 +1114,19 @@ class Keyboard:
         self.screen.onkeyrelease(lambda: self.releasekey(keyname), keyname)
         self.screen.listen()
 
-    def presskey(self, keyname):
+    def presskey(self, keyname: str) -> None:
         '''Handle key press event.'''
         self.keystates[keyname] = True
         self.keystamps[keyname] = time.time()
 
-    def releasekey(self, keyname):
+    def releasekey(self, keyname: str) -> None:
         '''Handle key release event.'''
         self.keystates[keyname] = False
 
-    def down(self, keyname):
+    def down(self, keyname: str) -> bool:
         '''Check if a key is currently pressed down.'''
         return self.keystates.get(keyname, False)
 
-    def up(self, keyname):
+    def up(self, keyname: str) -> bool:
         '''Check if a key is currently released.'''
         return not self.keystates.get(keyname, True)

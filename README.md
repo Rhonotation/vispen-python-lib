@@ -182,6 +182,7 @@ Classes:
 - Screen(Display)
 - Engine
 - Mouse
+- Keyboard
 
 ### 5.2 vizwiz.Coord
 Class for coordinates that behave like complex numbers.
@@ -480,13 +481,33 @@ Methods:
 - `def click_displacement(self, button: str) -> Optional[float]:` Get displacement of a mouse button click.
 - `def gesture(self) -> str:` Get a string representation of the current mouse gesture.
 
-### 5.13 utils.py
+### 5.13 vizwiz.Keyboard
+Class for keyboards.
+
+Attributes:
+- `Keyboard.screen`: turtle screen of the corresponding VizWiz.
+- `Keyboard.keystamps`: a dictionary with timestamps recorded when a key is bound or pressed. `Keyboard.keystamps['Up'],` for example, will tell you the most recent time the up arrow key was bound or pressed.
+- `Keyboard.keystates`: a dictionary recording if a key is pressed down or not.
+
+Methods:
+- `def __init__(self, screen: turtle._Screen) -> None:` Initialize the keyboard.
+- `def hook_button(self, keyname: str) -> None:` Hook a button to press and release functions.
+- `def presskey(self, keyname: str) -> None:` Handle key press event.
+- `def releasekey(self, keyname: str) -> None:` Handle key release event.
+- `def down(self, keyname: str) -> bool:` Check if a key is currently pressed down.
+- `def up(self, keyname: str) -> bool:` Check if a key is currently released.
+
+### 5.14 utils.py
 Constants:
 - `loop`: value equaling 10 ** 8, used in interpolations.
 
 Methods:
 - `def distance(point1, point2):` Calculates the Euclidean distance between two Coord objects.
 - `def tanhtween(t, sharpness):` Calculates the tween function for the TanhTween.
+- `def area(point1, point2, point3):` Calculates the area of the triangle with vertices of Coord objects.
+- `def circle_intersect(O, radius, P1, P2):` Checks if a circle intersects a segment.
+- `def orient(a, b, c):` Tells you the orientation of a point relative to a segment.
+- `def segments_intersect(P1, P2, Q1, Q2):` Checks if two segments intersect.
 
 ---
 
@@ -696,7 +717,6 @@ And here is an example from tests/test_platformer.py:
 import time
 import sys
 import os
-import keyboard
 sys.path.append(os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from vispen.vizwiz import (
@@ -707,7 +727,8 @@ from vispen.vizwiz import (
     Coord,
     Rect,
     Hitbox,
-    HitboxRect
+    HitboxRect,
+    Keyboard
 )
 
 engine = Engine() # First step, creating the engine
@@ -721,14 +742,18 @@ display = Display(
     scale=50
 ) # This is how you create the display.
 vizwiz.add_display(display)
+keyboard_0 = Keyboard(vizwiz.screen) # This is how you create the keyboard. The 0 is simply an identifier. It is really not required.
+keyboard_0.hook_button("Up")
+keyboard_0.hook_button("Right")
+keyboard_0.hook_button("Left")
 
 #Presetting
 global level
 global levels
 global colors
-level = 1
+level = 0
 levels = {
-1: [
+0: [
     [0,0,0,0,0,0,0,0,0,0,0,4],
     [0,0,0,1,2,1,1,1,5,1,1,1],
     [0,0,0,3,0,1,0,0,0,0,0,0],
@@ -738,7 +763,7 @@ levels = {
     [1,6,7,1,1,1,0,0,0,0,0,0],
     [0,0,0,0,0,0,0,0,0,0,0,0]
 ],
-2: [
+1: [
     [0,0,0,0,0,0,0,0,0,0,0,0],
     [4,1,2,2,2,2,1,0,0,0,0,0],
     [1,1,5,5,5,5,5,1,0,0,0,0],
@@ -850,33 +875,30 @@ while True:
             else:
                 falling = 5
         yvel = 0
-    if keyboard.is_pressed('up') and falling <= 4:
+    if keyboard_0.down("Up") and falling <= 4:
         yvel = 0.07
     if 6 in collisions:
         yvel = 0.13
     if 7 in collisions:
         yvel = 0.17
-    if keyboard.is_pressed('right'):
+    if keyboard_0.down("Right"):
         xvel += 0.02
-    if keyboard.is_pressed('left'):
+    if keyboard_0.down("Left"):
         xvel -= 0.02
     player.shift(Coord(xvel, 0))
     collisions = get_collisions(player, level_object)
-    if 1 in collisions or 3 in collisions or player.origin.x < 0 or player.origin.x > 12:
-        if player.origin.x < 0 or player.origin.x > 12:
-            edge = True
-        else:
-            edge = False
+    if 1 in collisions or 3 in collisions or player.origin.x < 0 or player.origin.x > 11.1:
+        edge = player.origin.x < 0 or player.origin.x > 11.1
         if 1 in collisions:
             s = -0.25 * abs(xvel)/(xvel)
         if 3 in collisions:
             s = 0
-        while 1 in collisions or 3 in collisions or player.origin.x < 0 or player.origin.x > 12:
+        while 1 in collisions or 3 in collisions or player.origin.x < 0 or player.origin.x > 11.1:
             player.shift(Coord(-abs(xvel)/(300 * xvel), 0))
             collisions = get_collisions(player, level_object)
         player.shift(Coord(-abs(xvel)/(300 * xvel), 0))
         xvel = 0
-        if keyboard.is_pressed('up') and not edge:
+        if keyboard_0.down("Up") and not edge:
             yvel = 0.07
             xvel = s
     engine.draw_frame()
