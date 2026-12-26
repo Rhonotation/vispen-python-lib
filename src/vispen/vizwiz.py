@@ -7,6 +7,7 @@ from typing import Sequence
 import time
 import tkinter
 import turtle
+import numpy as np # For matrix multiplication (rotations)
 from typing import Any, Dict, List, Optional
 from vispen import utils
 
@@ -49,8 +50,8 @@ class Coord:
         self.y += other.y
         return self
 
-    def __mul__(self, other: Coord | int | float) -> Coord:
-        """Multiply two coordinates, or a coordinate by a scalar."""
+    def __mul__(self, other: Coord | int | float | np.matrix | Rotation | List[Rotation]) -> Coord:
+        """Multiply two coordinates, or a coordinate by a scalar. Also handles rotations and linear transformations (2x2 matrices)."""
         if isinstance(other, (int, float)):
             return Coord(self.x * other, self.y * other)
         elif isinstance(other, Coord):
@@ -58,10 +59,21 @@ class Coord:
                 self.x * other.x - self.y * other.y,
                 self.x * other.y + self.y * other.x,
             )
+        elif isinstance(other, np.matrix):
+            vec = np.matrix([[self.x], [self.y]])
+            result = other * vec
+            return Coord(result[0, 0], result[1, 0])
+        elif isinstance(other, Rotation):
+            return self + (self - other.pivot) * other.rot_matrix()
+        elif isinstance(other, list) and all(isinstance(r, Rotation) for r in other):
+            result = self
+            for r in other:
+                result = result * r
+            return result
         else:
             raise ValueError(
                 f"Attempted to multiply Coord by {type(other).__name__}. "
-                "Can only multiply Coord by int, float, or Coord."
+                "Can only multiply Coord by int, float, Coord, np.matrix, Rotation, or List[Rotation]."
             )
 
     def __sub__(self, other: Coord) -> Coord:
@@ -90,6 +102,85 @@ class Coord:
                 f"Attempted to divide Coord by {type(other).__name__}. "
                 "Can only divide Coord by int, float, or Coord."
             )
+
+
+class RGB(Coord):
+    def __init__(self, r: float, g: float, b: float) -> None:
+        self.r: float = r
+        self.g: float = g
+        self.b: float = b
+
+    def __repr__(self) -> str:
+        return f"RGB(r={self.r}, g={self.g}, b={self.b})"
+
+    def __str__(self) -> str:
+        return f"#{int(self.r):02x}{int(self.g):02x}{int(self.b):02x}"
+
+    def clamp(self) -> RGB:
+        """Clamp the RGB values to the range [0, 255]."""
+        self.r = max(0, min(255, self.r))
+        self.g = max(0, min(255, self.g))
+        self.b = max(0, min(255, self.b))
+        return self
+
+    def __add__(self, other: RGB) -> RGB:
+        """Add two RGB colors."""
+        if not isinstance(other, RGB):
+            raise ValueError(
+                f"Attempted to add {type(other).__name__} to RGB. "
+                "Can only add RGB to RGB."
+            )
+        return RGB(self.r + other.r, self.g + other.g, self.b + other.b).clamp()
+
+    def __iadd__(self, other: RGB) -> RGB:
+        """In-place addition of two RGB colors."""
+        if not isinstance(other, RGB):
+            raise ValueError(
+                f"Attempted to add {type(other).__name__} to RGB. "
+                "Can only add RGB to RGB."
+            )
+        self.r += other.r
+        self.g += other.g
+        self.b += other.b
+        return self.clamp()
+
+    def __mul__(self, other: int |float) -> RGB:
+        """Multiply the RGB color by a scalar."""
+        if not isinstance(other, (int, float)):
+            raise ValueError(
+                f"Attempted to multiply RGB by {type(other).__name__}. "
+                "Can only multiply RGB by int or float."
+            )
+        return RGB(self.r * other, self.g * other, self.b * other).clamp()
+
+    def __sub__(self, other: RGB) -> RGB:
+        """Subtract two RGB colors."""
+        if not isinstance(other, RGB):
+            raise ValueError(
+                f"Attempted to subtract {type(other).__name__} from RGB. "
+                "Can only subtract RGB from RGB."
+            )
+        return RGB(self.r - other.r, self.g - other.g, self.b - other.b).clamp()
+
+
+class Rotation:
+    def __init__(self, pivot : Coord, angle: float) -> None:
+        self.pivot: Coord = pivot
+        self.angle: float = angle
+
+    def rot_by(self, angle: float) -> Rotation:
+        self.angle += angle
+        return self
+
+    def rot_to(self, angle: float) -> Rotation:
+        self.angle = angle
+        return self
+
+    def rot_matrix(self) -> np.matrix:
+        return np.matrix([
+            [np.cos(self.angle), -np.sin(self.angle)],
+            [np.sin(self.angle), np.cos(self.angle)]
+        ])
 
 
 class Shape:
@@ -498,18 +589,64 @@ class HitboxTriangle(HitboxObject):
         else:
             raise KeyError("Point does not exist.")
 
+class HitboxPoly(HitboxObject):
+    """Polygonal hitbox object."""
+
+    def __init__(self, hitbox: Hitbox, points: List[Coord], master: "Display | Screen") -> None:
+        """Initialize a polygonal hitbox object. Points must be defined counterclockwise or this method will not work."""
+        super().__init__(hitbox, points[0], master)
+        self.hitbox: Hitbox = hitbox
+        self.origin: Coord = points[0]
+        self.points: List[Coord] = points
+
+    def triextract(self):
+        '''Extracts one triangle from the polygon and returns the resulting one.'''
+        if len(self.points) == 3:
+            return HitboxTriangle(self.hitbox, self.origin, self.points[1], self.points[2], self.master), HitboxPoly(self.hitbox, [self.origin], self.master)
+        elif len(self.points) == 4:
+            if utils.orient(self.origin, self.points[2], self.points[1]) < 0:
+                '''Valid triangle.'''
+                return HitboxTriangle(self.hitbox, self.origin, self.points[1], self.points[2], self.master), HitboxPoly(self.hitbox, [self.origin, self.points[2], self.points[3]], self.master)
+            else:
+                '''Cut the other diagonal instead.'''
+                return HitboxTriangle(self.hitbox, self.origin, self.points[1], self.points[3], self.master), HitboxPoly(self.hitbox, [self.points[1], self.points[2] - self.points[1], self.points[3] - self.points[1]], self.master) # origin adjustment
+        else:
+            '''We will be studying the first 4 vertices of the polygon.'''
+            if utils.orient(self.origin, self.points[2], self.points[1]) < 0:
+                '''Valid triangle.'''
+                return HitboxTriangle(self.hitbox, self.origin, self.points[1], self.points[2], self.master), HitboxPoly(self.hitbox, [self.points[i] for i in range(len(self.points)) if i != 1], self.master)
+            elif utils.orient(self.points[2], self.points[4], self.points[3]) < 0:
+                '''Valid triangle.'''
+                return HitboxTriangle(self.hitbox, self.points[2], self.points[3], self.points[4], self.master), HitboxPoly(self.hitbox, [self.points[i] for i in range(len(self.points)) if i != 3], self.master)
+            else:
+                '''Both vertices are in, so we can cut out the inner triangle.'''
+                return HitboxTriangle(self.hitbox, self.points[1], self.points[2], self.points[3], self.master), HitboxPoly(self.hitbox, [self.points[i] for i in range(len(self.points)) if i != 2], self.master)
+
+    def triangulate(self):
+        '''Triangulate the polygon into a list of triangles.'''
+        triangles = Hitbox([])
+        poly = self
+        while len(poly.points) >= 3:
+            triangle, poly = poly.triextract()
+            triangles.add_hitboxobject(triangle)
+        return triangles
+
+    def intersects(self, other: "HitboxObject | Hitbox") -> bool:
+        '''Check if this hitbox intersects with another hitbox.'''
+        return self.triangulate().intersects(other)
 
 
 class Object:
     """Drawable object composed of shapes, with an optional hitbox."""
 
-    def __init__(self, master: "Display | Screen", origin: Coord, id: str, shapes: Optional[List[Shape|Object]] = None, hitbox: Optional[Hitbox] = None) -> None:
+    def __init__(self, master: "Display | Screen", origin: Coord, id: str, shapes: Optional[List[Shape|Object]] = None, hitbox: Optional[Hitbox] = None, rotations: Optional[List[Rotation]] = None) -> None:
         """Initialize an object with shapes and optional hitbox."""
         self.master: Display | Screen = master
         self.origin: Coord = origin
         self.id: str = id
         self.shapes: List[Shape | Object] = shapes if shapes is not None else []
         self.hitbox: Hitbox = hitbox if hitbox is not None else Hitbox([])
+        self.rotations: List[Rotation] = rotations if rotations is not None else []
 
     def shift(self, point: Coord) -> None:
         """Shift the object and its shapes/hitbox."""
@@ -591,9 +728,7 @@ class LinTerp(Interpolation):
             return self.point2
         else:
             t = (current_time - self.start) / self.duration
-            x = (1 - t) * self.point1.x + t * self.point2.x
-            y = (1 - t) * self.point1.y + t * self.point2.y
-            return Coord(x, y)
+            return self.point1 * (1 - t) + self.point2 * t
 
 
 class SmoothStep(Interpolation):
@@ -723,6 +858,21 @@ class Looper(MultInterp):
 
         return value
 
+class Generator:
+    def __init__(self, tween) -> None:
+        self.tween = tween
+        self.tween.duration = 1 # Important!!!!! REEEEEE
+
+    def generate(self, steps: float, start: float=0, end: float=1) -> list[Coord]:
+        '''Generates a sequence of coordinates from the tween.'''
+        coords: list[Coord] = []
+        step_size = (end - start) / steps
+        t = start
+        for _ in range(int(steps)):
+            self.tween.start = time.time() - t
+            coords.append(self.tween.interpolate())
+            t += step_size
+        return coords
 
 class VizWiz:
     """Visualization wrapper around turtle for drawing displays."""

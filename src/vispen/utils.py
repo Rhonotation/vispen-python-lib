@@ -41,6 +41,5 @@ def segments_intersect(P1, P2, Q1, Q2):
 
     return False
 
-
-
 loop = 10 ** 8
+halfrot = math.pi
