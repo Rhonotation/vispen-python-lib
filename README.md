@@ -154,9 +154,13 @@ utils.py contains some helpful functions that are used by some of the vizwiz.py 
 ---
 
 ## 5. API Reference
+
 ### 5.1 vizwiz.py
+
 Classes:
 - Coord
+  - RGB(Coord)
+- Rotation
 - Shape
   - Text
   - Segment
@@ -169,6 +173,7 @@ Classes:
   - HitboxCircle
   - HitboxPoint
   - HitboxTriangle
+  - HitboxPoly
 - Object
 - Interpolation
   - LinTerp
@@ -176,340 +181,526 @@ Classes:
   - SmootherStep
   - TanhTween
 - MultInterp
-- Looper(MultInterp)
+  - Looper
+- Generator
 - VizWiz
 - Display
-- Screen(Display)
+  - Screen
 - Engine
 - Mouse
 - Keyboard
 
 ### 5.2 vizwiz.Coord
-Class for coordinates that behave like complex numbers.
+
+Class for coordinates that behave like complex numbers. Supports coordinate arithmetic, scalar multiplication, matrix transformations, and rotations.
 
 Attributes:
-- `Coord.x`: The x-coordinate of the object.
-- `Coord.y`: The y-coordinate of the object.
+- `Coord.x`: The x-coordinate, stored as a float.
+- `Coord.y`: The y-coordinate, stored as a float.
 
 Methods:
 - `def __init__(self, x: int | float, y: int | float) -> None:` Initialize a coordinate at (x, y).
+- `def __str__(self) -> str:` Return the string representation of the coordinate.
+- `def __repr__(self) -> str:` Return the representation of the coordinate.
 - `def __add__(self, other: Coord) -> Coord:` Add two coordinates.
-- `def __iadd__(self, other: Coord) -> Coord:` Add a coordinate to self in-place.
+- `def __iadd__(self, other: Coord) -> Coord:` Add another coordinate to self in-place.
 - `def __sub__(self, other: Coord) -> Coord:` Subtract one coordinate from another.
-- `def __mul__(self, other: Coord | int | float) -> Coord:` Multiply two coordinates, or a coordinate by a scalar.
-- `def __truediv__(self, other: Coord | int | float) -> Coord:` Divide one coordinate by another or by a scalar.
-- `def __str__(self) -> str:` (equivalent to `def __repr__(self) -> str:`) Return string representation of the coordinate.
+- `def __mul__(self, other: Coord | int | float | np.matrix | Rotation | List[Rotation]) -> Coord:` Multiply coordinates as complex numbers, multiply by a scalar, apply a 2×2 transformation matrix, or apply one or more rotations.
+- `def __truediv__(self, other: Coord | int | float) -> Coord:` Divide one coordinate by another using complex division, or divide by a scalar.
 
-### 5.3 vizwiz.Shape
-`Shape` is a base class that is used in inheritance for the shape subclasses.
+Additional notes:
+- Multiplication by another `Coord` follows complex-number multiplication.
+- Multiplication by a `Rotation` rotates the coordinate around the specified pivot.
+- Multiplication by a list of rotations applies each rotation sequentially.
+- Rotation angles are measured in radians.
+- Invalid operand types raise `ValueError`.
+
+### 5.3 vizwiz.RGB
+
+Subclass of `Coord` for representing RGB colors.
 
 Attributes:
-- `Shape.origin`: the relative origin of the shape.
-- `Shape.specs`: the specifications or characteristics of the shape.
+- `RGB.r`: Red component.
+- `RGB.g`: Green component.
+- `RGB.b`: Blue component.
+
+Methods:
+- `def __init__(self, r: float, g: float, b: float) -> None:` Initialize an RGB color.
+- `def __repr__(self) -> str:` Return a representation containing the red, green, and blue values.
+- `def __str__(self) -> str:` Return the color as a hexadecimal string.
+- `def clamp(self) -> RGB:` Clamp all color components to the range [0, 255].
+- `def __add__(self, other: RGB) -> RGB:` Add two RGB colors and clamp the result.
+- `def __iadd__(self, other: RGB) -> RGB:` Add another RGB color in-place and clamp the result.
+- `def __mul__(self, other: int | float) -> RGB:` Multiply the RGB components by a scalar and clamp the result.
+- `def __sub__(self, other: RGB) -> RGB:` Subtract two RGB colors and clamp the result.
+
+Additional notes:
+- Arithmetic results are clamped automatically.
+- `RGB` inherits from `Coord`, but its initialization stores `r`, `g`, and `b` rather than coordinate attributes.
+
+### 5.4 vizwiz.Rotation
+
+Class for representing rotations around a specified pivot.
+
+Attributes:
+- `Rotation.pivot`: Coordinate around which the rotation occurs.
+- `Rotation.angle`: Rotation angle in radians.
+
+Methods:
+- `def __init__(self, pivot: Coord, angle: float) -> None:` Initialize a rotation with a pivot and angle.
+- `def rot_by(self, angle: float) -> Rotation:` Increase the current rotation angle by the specified amount.
+- `def rot_to(self, angle: float) -> Rotation:` Set the rotation angle to the specified value.
+- `def rot_matrix(self) -> np.matrix:` Return the 2×2 rotation matrix corresponding to the current angle.
+
+Additional notes:
+- Positive angles produce counterclockwise rotations in the standard Cartesian coordinate system.
+- Both `rot_by()` and `rot_to()` modify the existing rotation and return self.
+- Rotations can be applied to coordinates through `Coord.__mul__()`.
+
+### 5.5 vizwiz.Shape
+
+`Shape` is a base class used for drawable shapes.
+
+Attributes:
+- `Shape.origin`: Relative origin of the shape.
+- `Shape.specs`: Dictionary containing drawing specifications.
 
 Methods:
 - `def __init__(self, origin: Coord, specs: Optional[Dict[str, Any]] = None) -> None:` Initialize the shape.
 - `def modify_specs(self, new_specs: Dict[str, Any]) -> None:` Update the shape's drawing specifications.
-- `def shift(self, point: Coord) -> None:` Shift the shape by a coordinate acting as a vector.
-- `def draw(self, master: Display | Screen, specs: dict | None = None, shift: Coord = Coord(0, 0)) -> None:` Draw the shape using the given master.
+- `def shift(self, point: Coord) -> None:` Shift the shape by a coordinate acting as a vector. Must be implemented by subclasses.
+- `def draw(self, master: Display | Screen, specs: dict | None = None, shift: Coord = Coord(0, 0), rots: List[Rotation] = []) -> None:` Draw the shape using the given master, translation, and rotations. Must be implemented by subclasses.
 
-There are currently 5 subclasses:
-- `Text`: text shape.
+There are currently five subclasses:
 
-  Additional attributes:
-  - `Text.text`: string to display.
+**Text:** Text shape.
 
-  Modified methods:
-  - `def __init__(self, origin: Coord, text: str, specs: Optional[Dict[str, Any]] = None) -> None:` Initialize the text at origin.
-- `Segment`: line segment shape.
+Additional attributes:
+- `Text.text`: String to display.
 
-  Additional attributes:
-  - `Segment.end`: end of the segment.
+Modified methods:
+- `def __init__(self, origin: Coord, text: str, specs: Optional[Dict[str, Any]] = None) -> None:` Initialize text at the specified origin.
+- `def shift(self, point: Coord) -> None:` Shift the text.
+- `def draw(self, master: Display | Screen, specs: Optional[Dict[str, Any]] = None, shift: Coord = Coord(0, 0), rots: List[Rotation] = []) -> None:` Draw the text at its transformed position.
 
-  Modified methods:
-  - `def __init__(self, origin: Coord, end: Coord, specs: Optional[Dict[str, Any]] = None) -> None:` Initialize a segment from origin to end.
-- `Rect`: rectangle shape.
+**Segment:** Line segment shape.
 
-  Additional attributes:
-  - `Rect.top_right`: top-right corner of the rectangle.
+Additional attributes:
+- `Segment.end`: Endpoint of the segment.
 
-  Modified methods:
-  - `def __init__(self, origin: Coord, top_right: Coord, specs: Optional[Dict[str, Any]] = None) -> None:` Initialize the rectangle from origin to top_right.
-- `Circle`: circle shape.
+Modified methods:
+- `def __init__(self, origin: Coord, end: Coord, specs: Optional[Dict[str, Any]] = None) -> None:` Initialize a segment.
+- `def shift(self, point: Coord) -> None:` Shift both endpoints.
+- `def draw(self, master: Display | Screen, specs: Optional[Dict[str, Any]] = None, shift: Coord = Coord(0, 0), rots: List[Rotation] = []) -> None:` Draw the segment using transformed endpoints.
 
-  Additional attributes:
-  - `Circle.radius`: radius of the circle.
+**Rect:** Rectangle shape.
 
-  Modified methods:
-  - `def __init__(self, origin: Coord, radius: int | float, specs: Optional[Dict[str, Any]] = None) -> None:` Initialize circle at origin with radius.
+Additional attributes:
+- `Rect.top_right`: Top-right corner of the rectangle.
 
-- `Polygon`: polygon shape.
+Modified methods:
+- `def __init__(self, origin: Coord, top_right: Coord, specs: Optional[Dict[str, Any]] = None) -> None:` Initialize a rectangle.
+- `def shift(self, point: Coord) -> None:` Shift the rectangle.
+- `def draw(self, master: Display | Screen, specs: Optional[Dict[str, Any]] = None, shift: Coord = Coord(0, 0), rots: List[Rotation] = []) -> None:` Draw the rectangle using its transformed corner coordinates.
 
-  Additional attributes:
-  - `Polygon.points`: list of points.
-  - Note that `Polygon` does not have an origin attribute; it is simply `Polygon.points[0]`.
+**Circle:** Circle shape.
 
-  Modified methods:
-  - `def __init__(self, points: List[Coord], specs: Optional[Dict[str, Any]] = None) -> None:` Initialize polygon at origin with points.
+Additional attributes:
+- `Circle.radius`: Radius of the circle.
 
-### 5.4 vizwiz.Hitbox
-Class for object hitboxes.
+Modified methods:
+- `def __init__(self, origin: Coord, radius: int | float, specs: Optional[Dict[str, Any]] = None) -> None:` Initialize a circle.
+- `def shift(self, point: Coord) -> None:` Shift the circle's center.
+- `def draw(self, master: Display | Screen, specs: Optional[Dict[str, Any]] = None, shift: Coord = Coord(0, 0), rots: List[Rotation] = []) -> None:` Draw the circle at its transformed center.
 
-Attributes:
-- `Hitbox.shapes`: hitbox objects of the hitbox.
+**Polygon:** Polygon shape.
 
-Methods:
-- `def __init__(self, shapes: List[HitboxObject]) -> None:` Initializes a hitbox with a list of hitbox objects.
-- `def add_hitboxobject(self, shape:HitboxObject) -> None:` Adds a hitbox object to the hitbox.
-- `def shift(self, point: Coord) -> None:` Shift all objects in the hitbox.
-- `def intersects(self, other: "Hitbox | HitboxObject") -> bool:` Check intersection with another Hitbox or HitboxObject.
-- `def on_mouse(self) -> bool:` Check intersection with mouse.
+Additional attributes:
+- `Polygon.points`: List of polygon vertices.
+- `Polygon.origin`: Origin initialized from the first point, or (0, 0) if the list is empty.
 
-### 5.5 vizwiz.HitboxObject
-`HitboxObject` is a base class that is used in inheritance for the shape subclasses.
+Modified methods:
+- `def __init__(self, points: List[Coord], specs: Optional[Dict[str, Any]] = None) -> None:` Initialize a polygon from a list of vertices.
+- `def shift(self, point: Coord) -> None:` Shift the polygon and its vertices.
+- `def draw(self, master: Display | Screen, specs: Optional[Dict[str, Any]] = None, shift: Coord = Coord(0, 0), rots: List[Rotation] = []) -> None:` Draw the polygon using its transformed vertices.
 
-Attributes:
-- `HitboxObject.hitbox`: Hitbox that the hitbox object is in.
-- `HitboxObject.origin`: Relative origin of the hitbox object.
-- `HitboxObject.master`: Display of the object of the hitbox of the hitbox object.
+### 5.6 vizwiz.Hitbox
 
-Methods:
-- `def __init__(self, hitbox: Optional[Hitbox], origin: Coord, master: Display) -> None:` Initializes a hitbox object.
-- `def convert(self) -> Coord:` Convert local origin to screen coordinates.
-- `def shift(self, point: Coord) -> None:` Shift the hitbox object.
-- `def intersects(self, other: "HitboxObject | Hitbox") -> bool:` Check intersection with another hitbox object or hitbox.
-- `def on_mouse(self) -> bool:` Check intersection with mouse.
-
-There are currently 4 subclasses:
-- `HitboxRect`: rectangle hitbox.
-
-  Additional attributes:
-  - `HitboxRect.top_right`: top-right corner of the rectangle.
-
-  Additional methods:
-  - `def pointhitbox(self, point):` Gets a point of self as a HitboxPoint.
-
-  Modified methods:
-  - `def __init__(self, hitbox: Optional[Hitbox], origin: Coord, top_right: Coord, master: Display) -> None:` Initialize a rectangular hitbox object.
-- `HitboxCircle`: circle hitbox.
-
-  Additional attributes:
-  - `HitboxCircle.radius`: radius of the circle.
-
-  Additional methods:
-  - `def originhitbox(self, point):` Gets the origin of self as a HitboxPoint.
-
-  Modified methods:
-  - `def __init__(self, hitbox: Optional[Hitbox], origin: Coord, radius: int | float, master: Display) -> None:` Initialize a circular hitbox object.
-- `HitboxPoint`: point hitbox.
-
-  Additional attributes: None
-  Modified methods: None
-- `HitboxTriangle`: triangle hitbox.
-
-  Additional attributes:
-  - `HitboxTriangle.point1`: one point of the triangle.
-  - `HitboxTriangle.point2`: the other point of the triangle.
-
-  Additional methods:
-  - `def pointhitbox(self, point):` Gets a point of self as a HitboxPoint.
-
-  Modified methods:
-  - `def __init__(self, hitbox: Optional[Hitbox], origin: Coord, point1: Coord, point2: Coord, master: Display) -> None:` Initialize a triangular hitbox object.
-
-
-### 5.6 vizwiz.Object
-Class for objects.
+Class for hitboxes composed of one or more hitbox objects.
 
 Attributes:
-- `Object.master`: Display of the object.
-- `Object.origin`: relative origin of the object.
-- `Object.id`: string to identify the object.
-- `Object.shapes`: list of shapes/objects of the object.
-- `Object.hitbox`: optional hitbox of the object
+- `Hitbox.shapes`: List of hitbox objects.
 
 Methods:
-- `def __init__(self, master: "Display | Screen", origin: Coord, id: str, shapes: Optional[List[Shape|Object]] = None, hitbox: Optional[Hitbox] = None) -> None:` Initialize an object.
-- `def shift(self, point: Coord) -> None:` Shift the object and its shapes and/or hitbox.
+- `def __init__(self, shapes: List[HitboxObject]) -> None:` Initialize a hitbox.
+- `def add_hitboxobject(self, shape: HitboxObject) -> None:` Add a hitbox object.
+- `def shift(self, point: Coord) -> None:` Shift all hitbox objects.
+- `def intersects(self, other: Hitbox | HitboxObject) -> bool:` Check whether any component intersects another hitbox or hitbox object.
+- `def on_mouse(self) -> bool:` Check whether the mouse intersects the hitbox.
+
+### 5.7 vizwiz.HitboxObject
+
+`HitboxObject` is a base class for individual hitbox shapes.
+
+Attributes:
+- `HitboxObject.hitbox`: Parent hitbox, if assigned.
+- `HitboxObject.origin`: Relative origin.
+- `HitboxObject.master`: Display associated with the hitbox object.
+
+Methods:
+- `def __init__(self, hitbox: Optional[Hitbox], origin: Coord, master: Display) -> None:` Initialize a hitbox object.
+- `def convert(self) -> Coord:` Convert the local origin to screen coordinates.
+- `def shift(self, point: Coord) -> None:` Shift the hitbox object. Must be implemented by subclasses.
+- `def intersects(self, other: HitboxObject | Hitbox) -> bool:` Check intersection. Must be implemented by subclasses.
+- `def on_mouse(self) -> bool:` Check intersection with the mouse.
+
+There are currently five subclasses:
+
+**HitboxRect:** Rectangular hitbox.
+
+Additional attributes:
+- `HitboxRect.top_right`: Top-right corner.
+
+Additional methods:
+- `def pointhitbox(self, point):` Return a specified corner as a `HitboxPoint`. Accepts indices 0–3.
+
+Modified methods:
+- `def __init__(self, hitbox: Optional[Hitbox], origin: Coord, top_right: Coord, master: Display) -> None:` Initialize a rectangular hitbox.
+- `def shift(self, point: Coord) -> None:` Shift the rectangle.
+- `def convert(self) -> tuple[Coord, Coord, Coord, Coord]:` Return the four rectangle corners in screen coordinates.
+- `def intersects(self, other: HitboxObject | Hitbox) -> bool:` Check intersection with supported hitbox types, including triangles.
+
+**HitboxCircle:** Circular hitbox.
+
+Additional attributes:
+- `HitboxCircle.radius`: Radius of the circle.
+
+Additional methods:
+- `def convertrad(self) -> float:` Convert the circle's radius using the master's zoom factor when available.
+- `def originhitbox(self):` Return the circle's center as a `HitboxPoint`.
+
+Modified methods:
+- `def __init__(self, hitbox: Optional[Hitbox], origin: Coord, radius: int | float, master: Display | Screen) -> None:` Initialize a circular hitbox.
+- `def shift(self, point: Coord) -> None:` Shift the circle.
+- `def convert(self) -> Coord:` Convert the circle's center to screen coordinates.
+- `def intersects(self, other: HitboxObject | Hitbox) -> bool:` Check intersection with supported hitbox types.
+
+**HitboxPoint:** Point hitbox.
+
+Additional attributes: None.
+
+Modified methods:
+- `def __init__(self, hitbox: Optional[Hitbox], origin: Coord, master: Display) -> None:` Initialize a point hitbox.
+- `def shift(self, point: Coord) -> None:` Shift the point.
+- `def convert(self) -> Coord:` Convert the point to screen coordinates.
+- `def intersects(self, other: HitboxObject | Hitbox) -> bool:` Check intersection with supported hitbox types.
+
+**HitboxTriangle:** Triangular hitbox.
+
+Additional attributes:
+- `HitboxTriangle.point1`: Second triangle vertex.
+- `HitboxTriangle.point2`: Third triangle vertex.
+
+Additional methods:
+- `def pointhitbox(self, point: int) -> HitboxPoint:` Return one of the three triangle vertices as a point hitbox.
+
+Modified methods:
+- `def __init__(self, hitbox: Optional[Hitbox], origin: Coord, point1: Coord, point2: Coord, master: Display) -> None:` Initialize a triangular hitbox.
+- `def shift(self, point: Coord) -> None:` Shift all three vertices.
+- `def convert(self) -> tuple[Coord, Coord, Coord]:` Return the triangle vertices in screen coordinates.
+- `def intersects(self, other: HitboxObject | Hitbox) -> bool:` Check intersection with points, circles, rectangles, triangles, or composite hitboxes.
+
+**HitboxPoly:** Polygonal hitbox.
+
+Additional attributes:
+- `HitboxPoly.points`: List of polygon vertices.
+- `HitboxPoly.origin`: First vertex of the polygon.
+
+Additional methods:
+- `def triextract(self):` Extract a triangle from the polygon and return the extracted triangle together with the remaining polygon.
+- `def triangulate(self):` Decompose the polygon into triangular hitbox objects and return them inside a `Hitbox`.
+- `def intersects(self, other: HitboxObject | Hitbox) -> bool:` Check intersection by triangulating the polygon and testing the resulting hitbox.
+
+Modified methods:
+- `def __init__(self, hitbox: Hitbox, points: List[Coord], master: Display | Screen) -> None:` Initialize a polygonal hitbox.
+
+Additional notes:
+- Polygon vertices must be supplied in counterclockwise order.
+- Polygon intersection relies on triangulation.
+- The polygonal hitbox implementation is experimental and should be tested before relying on it for complex collision detection.
+
+### 5.8 vizwiz.Object
+
+Class for drawable objects composed of shapes and/or other objects, with an optional hitbox.
+
+Attributes:
+- `Object.master`: Display or Screen containing the object.
+- `Object.origin`: Relative origin.
+- `Object.id`: String identifier.
+- `Object.shapes`: List of shapes and nested objects.
+- `Object.hitbox`: Hitbox associated with the object.
+- `Object.rotations`: List of rotations applied during drawing.
+
+Methods:
+- `def __init__(self, master: Display | Screen, origin: Coord, id: str, shapes: Optional[List[Shape | Object]] = None, hitbox: Optional[Hitbox] = None, rotations: Optional[List[Rotation]] = None) -> None:` Initialize an object.
+- `def shift(self, point: Coord) -> None:` Shift the object and its hitbox.
 - `def move(self, point: Coord) -> None:` Move the object to a new position.
-- `def draw(self, shift=Coord(0, 0)) -> None:` Draw all shapes of the object.
-- `def intersects(self, other: "Object") -> bool:` Check intersection with another object.
-- `def convert(self, point: Coord) -> Coord:` Convert a local point to master's coordinates.
-- `def add_shape(self, shape:Shape | Object) -> None:` Add a shape to the object.
-- `def add_hitboxobject(self, hitbox:HitboxObject) -> None:` Add a hitbox object to the hitbox.
-- `def set_hitbox(self, hitbox:Hitbox) -> None:` Sets the hitbox of the object.
+- `def draw(self, shift=Coord(0, 0), rots: List[Rotation] = []) -> None:` Draw all contained shapes and objects using the supplied translation and rotations.
+- `def intersects(self, other: Object) -> bool:` Check intersection with another object's hitbox.
+- `def convert(self, point: Coord) -> Coord:` Convert a local point to the object's master's coordinates.
+- `def add_shape(self, shape: Shape | Object) -> None:` Add a shape or nested object.
+- `def add_hitboxobject(self, hitbox: HitboxObject) -> None:` Add a hitbox object to the object's hitbox.
+- `def set_hitbox(self, hitbox: Hitbox) -> None:` Replace the object's hitbox.
 
-### 5.7 vizwiz.Interpolation
-`Interpolation` is a base class for interpolation between two points.
+Additional notes:
+- Objects can contain other objects.
+- Objects support lists of rotations.
+- During drawing, nested objects receive inherited rotations combined with their own rotations.
+- The display passes top-level object rotations into the drawing process.
 
-Attributes:
-- `Interpolation.start`: start time.
-- `Interpolation.duration`: duration.
-- `Interpolation.point1`: start point.
-- `Interpolation.point2`: end point.
+### 5.9 vizwiz.Interpolation
 
-Methods:
-- `def __init__(self, start: float, duration: float, point1: Coord, point2: Coord) -> None:` Initializes the interpolation.
-- `def finished(self) -> bool:` Return True if the interpolation has finished, and False if it has not.
-- `def active(self) -> bool:` Return True if the interpolation is active.
-- `def interpolate(self) -> Coord:` Return interpolated coordinate.
-
-There are currently 4 subclasses:
-- `LinTerp`: linear interpolation.
-- `SmoothStep`: smoothstep interpolation.
-- `SmootherStep`: smootherstep interpolation.
-- `TanhTween`: tanh-based interpolation. Note that `TanhTween.__init__` takes an extra float argument: sharpness.
-
-### 5.8 vizwiz.MultInterp
-Class for multiple interpolations.
+Base class for interpolation between two points.
 
 Attributes:
-- `MultInterp.tweens`: interpolations in order.
-- `MultInterp.index`: current interpolation.
+- `Interpolation.start`: Start time.
+- `Interpolation.duration`: Duration.
+- `Interpolation.point1`: Starting coordinate.
+- `Interpolation.point2`: Ending coordinate.
 
 Methods:
-- `def __init__(self, tweens: Sequence[Interpolation]) -> None:` Initialize the MultInterp.
-- `def active(self) -> bool:` Return True if there is an active interpolation.
+- `def __init__(self, start: float, duration: float, point1: Coord, point2: Coord) -> None:` Initialize the interpolation.
+- `def finished(self) -> bool:` Return True if the interpolation has finished.
+- `def active(self) -> bool:` Return True if the interpolation is currently active.
+- `def interpolate(self) -> Coord:` Return the interpolated coordinate. Must be implemented by subclasses.
+
+There are currently four subclasses:
+
+**LinTerp:** Linear interpolation.
+
+Modified methods:
+- `def interpolate(self) -> Coord:` Return a linearly interpolated coordinate.
+
+**SmoothStep:** Smoothstep interpolation.
+
+Modified methods:
+- `def interpolate(self) -> Coord:` Return a coordinate using smoothstep easing.
+
+**SmootherStep:** Smootherstep interpolation.
+
+Modified methods:
+- `def interpolate(self) -> Coord:` Return a coordinate using smootherstep easing.
+
+**TanhTween:** Hyperbolic tangent interpolation.
+
+Additional attributes:
+- `TanhTween.sharpness`: Controls the sharpness of the easing curve.
+
+Modified methods:
+- `def __init__(self, start: float, duration: float, point1: Coord, point2: Coord, sharpness: float = 3.0) -> None:` Initialize a tanh-based interpolation.
+- `def interpolate(self) -> Coord:` Return a coordinate using hyperbolic tangent easing.
+
+### 5.10 vizwiz.MultInterp
+
+Class for executing multiple interpolations sequentially.
+
+Attributes:
+- `MultInterp.tweens`: Sequence of interpolations.
+- `MultInterp.index`: Index of the current interpolation.
+
+Methods:
+- `def __init__(self, tweens: Sequence[Interpolation]) -> None:` Initialize an interpolation sequence.
+- `def active(self) -> bool:` Return True if there are remaining interpolations.
 - `def finished(self) -> bool:` Return True if all interpolations have finished.
-- `def interpolate(self) -> Coord:` Return interpolated coordinate from currently active tween.
+- `def interpolate(self) -> Coord:` Return the current interpolation's coordinate and advance when appropriate.
 
 There is currently one subclass:
-- `Looper`: Class for looped interpolations.
 
-  Additional attributes:
-  `Looper.start_time`: Start time of the most recent loop.
+**Looper:** Looping interpolation sequence.
 
-  Modified methods:
-  None
+Additional attributes:
+- `Looper.start_time`: Start time of the most recent loop.
 
-### 5.9 vizwiz.VizWiz
+Modified methods:
+- `def __init__(self, tweens: Sequence[Interpolation | MultInterp]) -> None:` Initialize a looping interpolation sequence.
+- `def interpolate(self) -> Coord:` Return the current interpolated coordinate and restart the sequence when it finishes.
+
+### 5.11 vizwiz.Generator
+
+Class for generating a sequence of coordinates from an interpolation.
+
+Attributes:
+- `Generator.tween`: Interpolation used to generate coordinates.
+
+Methods:
+- `def __init__(self, tween) -> None:` Initialize the generator with an interpolation and set its duration to 1.
+- `def generate(self, steps: float, start: float = 0, end: float = 1) -> list*A potentially unsafe link has been removed* Generate a list of coordinates by sampling the interpolation between the specified start and end values.
+
+Additional notes:
+- The generator modifies the supplied tween's timing attributes.
+- `steps` determines the number of generated coordinates, using its integer value.
+- The default sampling interval is from 0 to 1.
+
+### 5.12 vizwiz.VizWiz
+
 Visualization wrapper around turtle for drawing displays.
 
 Attributes:
-- `VizWiz.screen`: turtle screen.
-- `VizWiz.mouse`: mouse object.
-- `VizWiz.turtle`: turtle for the screen.
-- `VizWiz.displays`: dictionary of displays.
+- `VizWiz.screen`: Turtle screen.
+- `VizWiz.mouse`: Mouse object.
+- `VizWiz.turtle`: Turtle used for rendering.
+- `VizWiz.displays`: Dictionary of displays and screens.
 
 Methods:
-- `def __init__(self, width: int = 800, height: int = 600, title: str = "VizWiz Visualization") -> None:` Initialize the VizWiz.
-- `def add_display(self, obj: "Display | Screen") -> None:` Adds a display to the VizWiz.
-- `def remove_display(self, id: str) -> None:` Removes a display from the VizWiz by ID.
+- `def __init__(self, width: int = 800, height: int = 600, title: str = "VizWiz Visualization") -> None:` Initialize VizWiz.
+- `def add_display(self, obj: Display | Screen) -> None:` Add a display or screen.
+- `def remove_display(self, id: str) -> None:` Remove a display by ID.
 - `def draw_frame(self) -> None:` Draw a single frame for all displays.
-- `def def create_rectangle(self, origin: Coord, top_right: Coord, fill: bool = True, color: str = "black", fill_color: str = "black", width: int = 1) -> None:` Draw a rectangle.
+- `def create_rectangle(self, origin: Coord, top_right: Coord, fill: bool = True, color: str = "black", fill_color: str = "black", width: int = 1) -> None:` Draw a rectangle.
 - `def create_circle(self, origin: Coord, radius: float, fill: bool = True, color: str = "black", fill_color: str = "black", width: int = 1) -> None:` Draw a circle.
 - `def create_line(self, origin: Coord, end: Coord, color: str = "black", width: int = 1) -> None:` Draw a line.
-- `    def create_text(self, origin: Coord, text: str, color: str = "black", align: str = "left", font: tuple[str, int, str] = ("Arial", 12, "normal")) -> None:` Write text.
+- `def create_text(self, origin: Coord, text: str, color: str = "black", align: str = "left", font: tuple[str, int, str] = ("Arial", 12, "normal")) -> None:` Write text.
+- `def create_polygon(self, points: List[Coord], fill: bool = True, color: str = "black", fill_color: str = "black", width: int = 1) -> None:` Draw a polygon.
 
-### 5.10 vizwiz.Display
+### 5.13 vizwiz.Display
+
 Fixed display for drawing objects.
 
 Attributes:
-- `Display.master`: VizWiz of the display.
-- `Display.origin`: Relative origin of the display.
-- `Display.top_right`: Top-right corner of the display.
-- `Display.id`: String id of the display.
-- `Display.objects`: Objects of the display.
-- `Display.scale`: Scale of the display. This means that a change in an object coordinate by 1 is a change in real coordinates of self.scale.
-- `Display.tweens`: Tweens of the display.
+- `Display.master`: VizWiz containing the display.
+- `Display.origin`: Relative origin.
+- `Display.top_right`: Top-right corner.
+- `Display.id`: String identifier.
+- `Display.objects`: Dictionary of objects.
+- `Display.scale`: Coordinate scale.
+- `Display.tweens`: Dictionary of interpolations assigned to objects.
 
 Methods:
 - `def __init__(self, master: VizWiz, origin: Coord, top_right: Coord, id: str, objects: Optional[Dict[str, Object]] = None, scale: int = 20) -> None:` Initialize a display.
-- `def add_tween(self, id: str, tween: MultInterp | Looper | Interpolation) -> None:` Add a tween for an object by id.
-- `def remove_tween(self, id: str) -> None:` Remove a tween by id.
-- `def update_tweens(self) -> None:` Update all tweens and move their objects.
-- `def add_object(self, id: str, object: Object) -> None:` Add an object by id.
-- `def remove_object(self, id: str) -> None:` Remove an object by id.
-- `def draw(self) -> None:` Draw all objects in the display.
+- `def add_tween(self, id: str, tween: MultInterp | Looper | Interpolation) -> None:` Assign a tween to an object.
+- `def remove_tween(self, id: str) -> None:` Remove a tween.
+- `def update_tweens(self) -> None:` Update interpolations and move their corresponding objects.
+- `def add_object(self, id: str, object: Object) -> None:` Add an object.
+- `def remove_object(self, id: str) -> None:` Remove an object.
+- `def draw(self) -> None:` Draw all objects, passing their rotations to the drawing methods.
 - `def create_rectangle(self, origin: Coord, top_right: Coord, specs: Optional[Dict[str, Any]] = None) -> None:` Create a rectangle.
 - `def create_circle(self, origin: Coord, radius: float, specs: Optional[Dict[str, Any]] = None) -> None:` Create a circle.
 - `def create_line(self, origin: Coord, end: Coord, specs: Optional[Dict[str, Any]] = None) -> None:` Create a line.
+- `def create_polygon(self, points: List[Coord], specs: Optional[Dict[str, Any]] = None) -> None:` Create a polygon.
 - `def create_text(self, origin: Coord, text: str, specs: Optional[Dict[str, Any]] = None) -> None:` Create text.
-- `def get_mouse_as_coord(self):` Gets the mouse as a coordinate.
-- `def get_mouse_as_hitbox(self):` Gets the mouse as a hitbox.
-- `def convert(self, point:Coord) -> Coord:` Convert a local point to screen coordinates.
+- `def get_mouse_as_coord(self):` Get the mouse position in display coordinates.
+- `def get_mouse_as_hitbox(self):` Return the mouse position as a point hitbox.
+- `def convert(self, point: Coord) -> Coord:` Convert a local coordinate to screen coordinates.
 
-There is one subclass:
-- `Screen`: Panable and zoomable display.
+There is currently one subclass:
 
-  Additional attributes:
-  - `Screen.pan_offset`: pan offset of the display.
-  - `Screen.zoom_factor`: zoom factor of the display.
-  
-  Modified methods:
-  - `def __init__(self, master: VizWiz, origin: Coord, top_right: Coord, id: str, objects: Optional[Dict[str, Object]] = None, scale: int = 20) -> None:` Initialize a scrren.
+**Screen:** Pannable and zoomable display.
 
-  Additional methods:
-  - `def pan(self, offset: Coord) -> None:` Pan the screen by a given offset.
-  - `def zoom(self, factor: float) -> None:` Zoom the screen by a given factor.
+Additional attributes:
+- `Screen.pan_offset`: Current pan offset.
+- `Screen.zoom_factor`: Current zoom factor.
 
-### 5.11 vizwiz.Engine
+Additional methods:
+- `def pan(self, offset: Coord) -> None:` Pan the screen by a given offset.
+- `def zoom(self, factor: float) -> None:` Multiply the current zoom factor by the specified value.
+
+Modified methods:
+- `def __init__(self, master: VizWiz, origin: Coord, top_right: Coord, id: str, objects: Optional[Dict[str, Object]] = None, scale: int = 20) -> None:` Initialize a screen.
+- `def convert(self, point: Coord) -> Coord:` Convert a local coordinate while accounting for zoom and panning.
+- `def get_mouse_as_coord(self):` Convert the mouse position into local coordinates while accounting for zoom and panning.
+
+### 5.14 vizwiz.Engine
+
 Class for managing VizWiz and displays.
 
 Attributes:
-- `Engine.viz`: VizWiz of the engine.
+- `Engine.viz`: VizWiz instance associated with the engine. Initially None.
 
 Methods:
-- `def __init__(self) -> None:` Initializes the engine.
-- `def draw_frame(self) -> None:` Draws a frame for all displays.
-- `def quit(self) -> None:` Quit the engine and close the VizWiz window.
+- `def __init__(self) -> None:` Initialize the engine.
+- `def draw_frame(self) -> None:` Clear the turtle and draw a frame for all displays.
+- `def quit(self) -> None:` Close the VizWiz window.
 
-### 5.12 vizwiz.Mouse
-Class for handling the mouse.
+### 5.15 vizwiz.Mouse
+
+Class for tracking mouse input and gestures.
 
 Attributes:
-- `Mouse.mouse_pos`: position of the mouse.
-- `Mouse.mouse_state`: dict for what mouse buttons are down.
-- `Mouse.click_start_time`: dict for start times of clicks for each mouse button.
-- `Mouse.click_start_loc`: dict for start locations of clicks for each mouse button.
-  
-  Keys:
-  - `LMB`: left mouse button
-  - `RMB`: right mouse button
-  - `MMB`: middle mouse button
-  - `MBD`: mouse button
+- `Mouse.mouse_pos`: Current mouse position.
+- `Mouse.mouse_state`: Dictionary recording mouse-button states.
+- `Mouse.click_start_time`: Dictionary recording click start times.
+- `Mouse.click_start_loc`: Dictionary recording click start positions.
+
+Mouse button keys:
+- `LMB`: Left mouse button.
+- `RMB`: Right mouse button.
+- `MMB`: Middle mouse button.
+- `MBD`: Any mouse button down.
 
 Methods:
 - `def __init__(self) -> None:` Initialize the mouse.
+- `def __getitem__(self, key: str) -> bool:` Get the state of a mouse button.
+- `def __setitem__(self, key: str, value: bool) -> None:` Set the state of a mouse button.
 - `def on_left_click(self, x: float, y: float) -> None:` Handle left-button down.
 - `def on_middle_click(self, x: float, y: float) -> None:` Handle middle-button down.
 - `def on_right_click(self, x: float, y: float) -> None:` Handle right-button down.
-- `def on_release(self, x: float, y: float) -> None:` Handle mouse button release.
-- `def __getitem__(self, key: str) -> bool:` Get the state of a mouse button.
-- `def __setitem__(self, key: str, value: bool) -> None:` Set the state of a mouse button.
-- `def click_duration(self, button: str) -> Optional[float]:` Get duration of a mouse button click.
-- `def click_displacement(self, button: str) -> Optional[float]:` Get displacement of a mouse button click.
-- `def gesture(self) -> str:` Get a string representation of the current mouse gesture.
+- `def on_release(self, x: float, y: float) -> None:` Handle mouse-button release.
+- `def click_duration(self, button: str) -> Optional*A potentially unsafe link has been removed* Return the elapsed time since the specified button was pressed, or None if unavailable.
+- `def click_displacement(self, button: str) -> Optional*A potentially unsafe link has been removed* Return the distance traveled since the specified button was pressed, or None if unavailable.
+- `def gesture(self) -> str:` Return a string describing the current mouse gesture.
 
-### 5.13 vizwiz.Keyboard
-Class for keyboards.
+Gesture representation:
+- `L`: Left button.
+- `R`: Right button.
+- `M`: Middle button.
+- `D`: Dragging, followed by elapsed time.
+- `C`: Clicking or holding without significant displacement, followed by elapsed time.
+- `~~`: A button is down but its starting location is unavailable.
+- `none`: No mouse button is down.
+
+A displacement greater than 10 is classified as dragging.
+
+### 5.16 vizwiz.Keyboard
+
+Class for handling keyboard input.
 
 Attributes:
-- `Keyboard.screen`: turtle screen of the corresponding VizWiz.
-- `Keyboard.keystamps`: a dictionary with timestamps recorded when a key is bound or pressed. `Keyboard.keystamps['Up'],` for example, will tell you the most recent time the up arrow key was bound or pressed.
-- `Keyboard.keystates`: a dictionary recording if a key is pressed down or not.
+- `Keyboard.screen`: Turtle screen associated with the keyboard.
+- `Keyboard.keystamps`: Dictionary recording timestamps for registered or pressed keys.
+- `Keyboard.keystates`: Dictionary recording whether keys are currently pressed.
 
 Methods:
 - `def __init__(self, screen: turtle._Screen) -> None:` Initialize the keyboard.
-- `def hook_button(self, keyname: str) -> None:` Hook a button to press and release functions.
-- `def presskey(self, keyname: str) -> None:` Handle key press event.
-- `def releasekey(self, keyname: str) -> None:` Handle key release event.
-- `def down(self, keyname: str) -> bool:` Check if a key is currently pressed down.
-- `def up(self, keyname: str) -> bool:` Check if a key is currently released.
+- `def hook_button(self, keyname: str) -> None:` Register a key for press and release events.
+- `def presskey(self, keyname: str) -> None:` Record a key press and update its timestamp.
+- `def releasekey(self, keyname: str) -> None:` Record a key release.
+- `def down(self, keyname: str) -> bool:` Return True if the key is currently pressed.
+- `def up(self, keyname: str) -> bool:` Return True if the key is currently released.
 
-### 5.14 utils.py
+### 5.17 utils.py
+
+Contains mathematical utilities for interpolation and geometric calculations.
+
 Constants:
-- `loop`: value equaling 10 ** 8, used in interpolations.
+- `loop`: Value equal to `10 ** 8`, used as a large duration for looping movement.
+- `halfrot`: Value equal to `math.pi`, representing half a full rotation in radians.
 
 Methods:
-- `def distance(point1, point2):` Calculates the Euclidean distance between two Coord objects.
-- `def tanhtween(t, sharpness):` Calculates the tween function for the TanhTween.
-- `def area(point1, point2, point3):` Calculates the area of the triangle with vertices of Coord objects.
-- `def circle_intersect(O, radius, P1, P2):` Checks if a circle intersects a segment.
-- `def orient(a, b, c):` Tells you the orientation of a point relative to a segment.
-- `def segments_intersect(P1, P2, Q1, Q2):` Checks if two segments intersect.
+- `def distance(point1, point2):` Calculate the Euclidean distance between two points.
+- `def tanhtween(t, sharpness):` Calculate a normalized hyperbolic tangent easing value.
+- `def area(point1, point2, point3):` Calculate the area of the triangle defined by three points.
+- `def circle_intersect(O, radius, P1, P2):` Check whether a circle intersects a line segment.
+- `def orient(a, b, c):` Calculate the orientation of three points using the 2D cross product.
+- `def on_segment(A, B, C):` Check whether point B lies on segment AC.
+- `def segments_intersect(P1, P2, Q1, Q2):` Check whether two line segments intersect, including collinear cases.
 
----
+Additional notes:
+- `distance()` returns a nonnegative distance.
+- `area()` returns the absolute triangle area.
+- `orient()` returns a signed value indicating orientation.
+- `on_segment()` includes segment endpoints.
+- `segments_intersect()` handles both ordinary intersections and collinear overlaps.
+- `tanhtween()` is used by the `TanhTween` interpolation class.
 
 ## 6. Examples
 Here is an example from tests/test_square.py.

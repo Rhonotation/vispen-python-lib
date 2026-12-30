@@ -64,12 +64,14 @@ class Coord:
             result = other * vec
             return Coord(result[0, 0], result[1, 0])
         elif isinstance(other, Rotation):
-            return self + (self - other.pivot) * other.rot_matrix()
+            return other.pivot + (self - other.pivot) * other.rot_matrix()
         elif isinstance(other, list) and all(isinstance(r, Rotation) for r in other):
             result = self
             for r in other:
                 result = result * r
             return result
+        elif isinstance(other, list) and len(other) == 0:
+            return self
         else:
             raise ValueError(
                 f"Attempted to multiply Coord by {type(other).__name__}. "
@@ -204,7 +206,7 @@ class Shape:
         """Shift the shape by a coordinate acting as a vector."""
         raise NotImplementedError("Subclasses must implement the shift method.")
 
-    def draw(self, master: Display | Screen, specs: dict | None = None, shift: Coord = Coord(0, 0)) -> None:
+    def draw(self, master: Display | Screen, specs: dict | None = None, shift: Coord = Coord(0, 0), rots: List[Rotation] = []) -> None:
         """Draw the shape using the given master."""
         raise NotImplementedError("Subclasses must implement the draw method.")
 
@@ -227,11 +229,11 @@ class Text(Shape):
         """Shift the text by a coordinate acting as a vector."""
         self.origin = self.origin + point
 
-    def draw(self, master: "Display | Screen", specs: Optional[Dict[str, Any]] = None, shift: Coord = Coord(0, 0)) -> None:
+    def draw(self, master: "Display | Screen", specs: Optional[Dict[str, Any]] = None, shift: Coord = Coord(0, 0), rots: List[Rotation] = []) -> None:
         """Draw the text using the given master."""
         if specs is None:
             specs = self.specs
-        master.create_text(self.origin + shift, self.text, specs)
+        master.create_text((self.origin + shift) * rots, self.text, specs)
 
 
 class Segment(Shape):
@@ -247,11 +249,11 @@ class Segment(Shape):
         self.origin = self.origin + point
         self.end = self.end + point
 
-    def draw(self, master: "Display | Screen", specs: Optional[Dict[str, Any]] = None, shift: Coord = Coord(0, 0)) -> None:
+    def draw(self, master: "Display | Screen", specs: Optional[Dict[str, Any]] = None, shift: Coord = Coord(0, 0), rots: List[Rotation] = []) -> None:
         """Draw the segment using the given master."""
         if specs is None:
             specs = self.specs
-        master.create_line(self.origin + shift, self.end + shift, specs)
+        master.create_line((self.origin + shift) * rots, (self.end + shift) * rots, specs)
 
 
 class Rect(Shape):
@@ -267,11 +269,11 @@ class Rect(Shape):
         self.origin = self.origin + point
         self.top_right = self.top_right + point
 
-    def draw(self, master: "Display | Screen", specs: Optional[Dict[str, Any]] = None, shift: Coord = Coord(0, 0)) -> None:
+    def draw(self, master: "Display | Screen", specs: Optional[Dict[str, Any]] = None, shift: Coord = Coord(0, 0), rots: List[Rotation] = []) -> None:
         """Draw the rectangle using the given master."""
         if specs is None:
             specs = self.specs
-        master.create_rectangle(self.origin + shift, self.top_right + shift, specs)
+        master.create_rectangle((self.origin + shift) * rots, (self.top_right + shift) * rots, specs)
 
 
 class Circle(Shape):
@@ -286,11 +288,11 @@ class Circle(Shape):
         """Shift the circle by a coordinate acting as a vector."""
         self.origin = self.origin + point
 
-    def draw(self, master: "Display | Screen", specs: Optional[Dict[str, Any]] = None, shift: Coord = Coord(0, 0)) -> None:
+    def draw(self, master: "Display | Screen", specs: Optional[Dict[str, Any]] = None, shift: Coord = Coord(0, 0), rots: List[Rotation] = []) -> None:
         """Draw the circle using the given master."""
         if specs is None:
             specs = self.specs
-        master.create_circle(self.origin + shift, self.radius, specs)
+        master.create_circle((self.origin + shift) * rots, self.radius, specs)
 
 
 class Polygon(Shape):
@@ -306,11 +308,11 @@ class Polygon(Shape):
         self.origin = self.origin + point
         self.points = [z + point for z in self.points]
 
-    def draw(self, master: "Display | Screen", specs: Optional[Dict[str, Any]] = None, shift: Coord = Coord(0, 0)) -> None:
+    def draw(self, master: "Display | Screen", specs: Optional[Dict[str, Any]] = None, shift: Coord = Coord(0, 0), rots: List[Rotation] = []) -> None:
         """Draw the polygon using the given master."""
         if specs is None:
             specs = self.specs
-        master.create_polygon([point + shift for point in self.points], specs)
+        master.create_polygon([(point + shift) * rots for point in self.points], specs)
 
 
 class Hitbox:
@@ -659,14 +661,14 @@ class Object:
         self.shift(point - self.origin)
         self.draw()
 
-    def draw(self, shift=Coord(0, 0)) -> None:
+    def draw(self, shift=Coord(0, 0), rots: List[Rotation] = []) -> None:
         """Draw all shapes of the object."""
         if self.shapes:
             for shape in self.shapes:
                 if isinstance(shape, Object):
-                    shape.draw(shift=shift)
+                    shape.draw(shift=shift, rots=(rots+shape.rotations))
                 else:
-                    shape.draw(self.master, shape.specs, shift=shift + self.origin)
+                    shape.draw(self.master, shape.specs, shift=shift + self.origin, rots=rots)
 
     def intersects(self, other: "Object") -> bool:
         """Check intersection with another object."""
@@ -1027,7 +1029,10 @@ class Display:
     def draw(self) -> None:
         """Draw all objects in the display."""
         for obj in self.objects.values():
-            obj.draw()
+            if isinstance(obj, Object):
+                obj.draw(rots=obj.rotations)
+            else:
+                obj.draw()
 
     def create_rectangle(self, origin: Coord, top_right: Coord, specs: Optional[Dict[str, Any]] = None) -> None:
         """Create a rectangle in display coordinates."""
