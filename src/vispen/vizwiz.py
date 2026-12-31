@@ -8,12 +8,25 @@ from typing import Sequence
 import time
 import tkinter
 import turtle
+import random
 import numpy as np # For matrix multiplication (rotations). Yes, linear algebra exists here.
 from typing import Any, Dict, List, Optional
 from vispen import utils
 
 tkinter.NoDefaultRoot()
 
+def MonteCarlo(hitbox : Hitbox | HitboxObject, samples: int = 100, bound: Optional[List[Coord]]=None):
+    """Turns a hitbox into a hitbox object of points using Monte Carlo sampling."""
+    if bound is None:
+        bound = [Coord(0, 0), Coord(1, 1)]
+    points = []
+    for _ in range(samples):
+        x = bound[0].x + (bound[1].x - bound[0].x) * random.random()
+        y = bound[0].y + (bound[1].y - bound[0].y) * random.random()
+        point = Coord(x, y)
+        if hitbox.intersects(HitboxPoint(None, point, hitbox.master)):
+            points.append(point)
+    return Hitbox(points, hitbox.master)
 
 class Coord:
     """Class for coordinates that behave like complex numbers."""
@@ -660,7 +673,7 @@ class HitboxIntersection(HitboxObject):
         elif isinstance(other, HitboxPoint):
             return self.hitbox1.intersects(other) and self.hitbox2.intersects(other)
         else:
-            return utils.MonteCarlo(self, samples=samples, bound=bound).intersects(other)
+            return MonteCarlo(self, samples=samples, bound=bound).intersects(other)
 
 class HitboxMinus(HitboxObject):
     """Represents the difference of two hitboxes (hitbox1 - hitbox2)."""
@@ -685,7 +698,7 @@ class HitboxMinus(HitboxObject):
         elif isinstance(other, HitboxPoint):
             return self.hitbox1.intersects(other) and not self.hitbox2.intersects(other)
         else:
-            return utils.MonteCarlo(self, samples=samples, bound=bound).intersects(other)
+            return MonteCarlo(self, samples=samples, bound=bound).intersects(other)
 
 class Object:
     """Drawable object composed of shapes, with an optional hitbox."""

@@ -711,7 +711,7 @@ Methods:
 - `def orient(a, b, c):` Calculate the orientation of three points using the 2D cross product.
 - `def on_segment(A, B, C):` Check whether point B lies on segment AC.
 - `def segments_intersect(P1, P2, Q1, Q2):` Check whether two line segments intersect, including collinear cases.
-- `def MonteCarlo(hitbox : vizwiz.Hitbox | vizwiz.HitboxObject, samples: int = 100, bound: List[vizwiz.Coord]=[vizwiz.Coord(0,0),vizwiz.Coord(1,1)]):` Turns a hitbox into a hitbox object of points using Monte Carlo sampling.
+- `def MonteCarlo(hitbox : Hitbox | HitboxObject, samples: int = 100, bound: Optional[List[Coord]]=None):` Turns a hitbox into a hitbox object of points using Monte Carlo sampling.
 
 Additional notes:
 - `distance()` returns a nonnegative distance.
@@ -720,7 +720,7 @@ Additional notes:
 - `on_segment()` includes segment endpoints.
 - `segments_intersect()` handles both ordinary intersections and collinear overlaps.
 - `tanhtween()` is used by the `TanhTween` interpolation class.
-- `MonteCarlo()` is used by the `HitboxMinus` and `HitboxIntersection` classes.
+- `MonteCarlo()` is used by the `HitboxMinus` and `HitboxIntersection` classes. It's also actually in vizwiz.py. So...
 
 ## 6. Examples
 Here is an example from tests/test_square.py.
