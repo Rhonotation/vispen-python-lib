@@ -1278,4 +1278,4 @@ Vispen is released under the **Apache 2.0 License**.
 
     LICENSE
 
-at the root of the repository. Actually, I can't find it. Could somebody please help?
+at the root of the repository.
