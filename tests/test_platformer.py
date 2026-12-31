@@ -74,7 +74,7 @@ player = Object(
         )
     ]
 )
-player_hitbox = Hitbox([])
+player_hitbox = Hitbox([], display)
 player_hitbox_rect = HitboxRect(player_hitbox, Coord(0.1, 2.1), Coord(0.9, 2.9), display)
 player_hitbox.add_hitboxobject(player_hitbox_rect)
 player.set_hitbox(player_hitbox)
@@ -118,7 +118,7 @@ def create_level(level_data):
                     )
                 cell_object.add_shape(rect)
                 # now we'll add a hitbox
-                hitbox = Hitbox([])
+                hitbox = Hitbox([], display)
                 if cell == 2:
                     hitbox_rect = HitboxRect(hitbox, Coord(x, y+0.9), Coord(x + 1, y + 1), display)
                 else:
