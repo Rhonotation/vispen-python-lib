@@ -1,13 +1,14 @@
 """
-Vispen v1.5.1b
-Added triangle hitbox. This has not been tested, however.
+Vispen v1.6
+
+Ugh, if you really want to look at the docs, look at the GitHub repo. I am not pasting +1250 lines of docs into this +1250-line source file.
 """
 from __future__ import annotations
 from typing import Sequence
 import time
 import tkinter
 import turtle
-import numpy as np # For matrix multiplication (rotations)
+import numpy as np # For matrix multiplication (rotations). Yes, linear algebra exists here.
 from typing import Any, Dict, List, Optional
 from vispen import utils
 
@@ -318,11 +319,12 @@ class Polygon(Shape):
 class Hitbox:
     """Hitbox composed of shapes for collision detection."""
 
-    def __init__(self, shapes: List[HitboxObject]) -> None:
+    def __init__(self, shapes: List[HitboxObject | Hitbox], master: Display | Screen) -> None:
         """Initialize a hitbox with a list of hitbox shapes."""
-        self.shapes: List[HitboxObject] = shapes
+        self.shapes: List[HitboxObject | Hitbox] = shapes
+        self.master: Display | Screen = master
 
-    def add_hitboxobject(self, shape:HitboxObject) -> None:
+    def add_hitboxobject(self, shape:HitboxObject | Hitbox) -> None:
         """Adds an object to the hitbox."""
         self.shapes.append(shape)
 
@@ -626,7 +628,7 @@ class HitboxPoly(HitboxObject):
 
     def triangulate(self):
         '''Triangulate the polygon into a list of triangles.'''
-        triangles = Hitbox([])
+        triangles = Hitbox([], self.master)
         poly = self
         while len(poly.points) >= 3:
             triangle, poly = poly.triextract()
@@ -637,6 +639,53 @@ class HitboxPoly(HitboxObject):
         '''Check if this hitbox intersects with another hitbox.'''
         return self.triangulate().intersects(other)
 
+class HitboxIntersection(HitboxObject):
+    """Represents the intersection area of two hitboxes."""
+
+    def __init__(self, hitbox1: Optional[Hitbox], hitbox2: Optional[Hitbox], origin: Coord, master: Display) -> None:
+        """Initialize the intersection hitbox object."""
+        self.hitbox1: Optional[Hitbox] = hitbox1
+        self.hitbox2: Optional[Hitbox] = hitbox2
+        self.origin: Coord = origin
+        self.master: Display = master
+
+    def shift(self, point: Coord) -> None:
+        """Shift the intersection hitbox."""
+        self.origin = self.origin + point
+
+    def intersects(self, other: "HitboxObject | Hitbox", samples: int = 100, bound: List[Coord]=[Coord(0,0),Coord(1,1)]) -> bool:
+        """Check intersection with another hitbox object or hitbox."""
+        if self.hitbox1 is None or self.hitbox2 is None:
+            return False
+        elif isinstance(other, HitboxPoint):
+            return self.hitbox1.intersects(other) and self.hitbox2.intersects(other)
+        else:
+            return utils.MonteCarlo(self, samples=samples, bound=bound).intersects(other)
+
+class HitboxMinus(HitboxObject):
+    """Represents the difference of two hitboxes (hitbox1 - hitbox2)."""
+
+    def __init__(self, hitbox1: Optional[Hitbox], hitbox2: Optional[Hitbox], origin: Coord, master: Display) -> None:
+        """Initialize the hitbox minus object."""
+        self.hitbox1: Optional[Hitbox] = hitbox1
+        self.hitbox2: Optional[Hitbox] = hitbox2
+        self.origin: Coord = origin
+        self.master: Display = master
+
+    def shift(self, point: Coord) -> None:
+        """Shift the hitbox minus object."""
+        self.origin = self.origin + point
+
+    def intersects(self, other: "HitboxObject | Hitbox", samples: int = 100, bound: List[Coord]=[Coord(0,0),Coord(1,1)]) -> bool:
+        """Check intersection with another hitbox object or hitbox."""
+        if self.hitbox1 is None:
+            return False
+        elif self.hitbox2 is None:
+            return self.hitbox1.intersects(other)
+        elif isinstance(other, HitboxPoint):
+            return self.hitbox1.intersects(other) and not self.hitbox2.intersects(other)
+        else:
+            return utils.MonteCarlo(self, samples=samples, bound=bound).intersects(other)
 
 class Object:
     """Drawable object composed of shapes, with an optional hitbox."""
@@ -647,7 +696,7 @@ class Object:
         self.origin: Coord = origin
         self.id: str = id
         self.shapes: List[Shape | Object] = shapes if shapes is not None else []
-        self.hitbox: Hitbox = hitbox if hitbox is not None else Hitbox([])
+        self.hitbox: Hitbox = hitbox if hitbox is not None else Hitbox([], self.master)
         self.rotations: List[Rotation] = rotations if rotations is not None else []
 
     def shift(self, point: Coord) -> None:
@@ -1086,7 +1135,7 @@ class Display:
     def get_mouse_as_hitbox(self):
         """Gets the mouse as a hitbox."""
         coord = self.get_mouse_as_coord()
-        hitbox = Hitbox([])
+        hitbox = Hitbox([], self)
         hitbox.shapes.append(HitboxPoint(hitbox, coord, self))
         return hitbox
 
@@ -1285,3 +1334,4 @@ class Keyboard:
     def up(self, keyname: str) -> bool:
         '''Check if a key is currently released.'''
         return not self.keystates.get(keyname, True)
+#leet

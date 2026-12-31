@@ -1,4 +1,5 @@
-import math
+import math, vizwiz, random
+from typing import List
 
 def distance(point1, point2):
     '''Calculates the Euclidean distance between two points.'''
@@ -40,6 +41,17 @@ def segments_intersect(P1, P2, Q1, Q2):
     if o4 == 0 and on_segment(Q1, P2, Q2): return True
 
     return False
+
+def MonteCarlo(hitbox : vizwiz.Hitbox | vizwiz.HitboxObject, samples: int = 100, bound: List[vizwiz.Coord]=[vizwiz.Coord(0,0),vizwiz.Coord(1,1)]):
+    """Turns a hitbox into a hitbox object of points using Monte Carlo sampling."""
+    points = []
+    for _ in range(samples):
+        x = bound[0].x + (bound[1].x - bound[0].x) * random.random()
+        y = bound[0].y + (bound[1].y - bound[0].y) * random.random()
+        point = vizwiz.Coord(x, y)
+        if hitbox.intersects(vizwiz.HitboxPoint(None, point, hitbox.master)):
+            points.append(point)
+    return vizwiz.Hitbox(points, hitbox.master)
 
 loop = 10 ** 8
 halfrot = math.pi

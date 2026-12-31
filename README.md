@@ -1,4 +1,4 @@
-# Vispen v1.5.1b Documentation
+# Vispen v1.6 Documentation
 
 ## 1. Overview
 Vispen is a "game" engine for making basic games. It's easy to learn and use.
@@ -354,7 +354,7 @@ Methods:
 - `def intersects(self, other: HitboxObject | Hitbox) -> bool:` Check intersection. Must be implemented by subclasses.
 - `def on_mouse(self) -> bool:` Check intersection with the mouse.
 
-There are currently five subclasses:
+There are currently seven subclasses:
 
 **HitboxRect:** Rectangular hitbox.
 
@@ -427,7 +427,25 @@ Modified methods:
 Additional notes:
 - Polygon vertices must be supplied in counterclockwise order.
 - Polygon intersection relies on triangulation.
-- The polygonal hitbox implementation is experimental and should be tested before relying on it for complex collision detection.
+- The polygonal hitbox implementation does not always work for concave polygons. It will be improved. Eventually.
+
+**HitboxIntersection:** Intersection of hitboxes.
+
+Additional attributes:
+- `self.hitbox1`: First hitbox.
+- `self.hitbox2`: Second hitbox.
+
+Modified methods:
+- `def intersects(self, other: "HitboxObject | Hitbox", samples: int = 100, bound: List[Coord]=[Coord(0,0),Coord(1,1)]) -> bool:` Check intersection with points, circles, rectangles, triangles, or composite hitboxes.
+
+**HitboxMinus:** Hitbox-minus. I guess... minus of hitboxes.
+
+Additional attributes:
+- `self.hitbox1`: Minuend hitbox.
+- `self.hitbox2`: Subtrahend hitbox.
+
+Modified methods:
+- `def intersects(self, other: "HitboxObject | Hitbox", samples: int = 100, bound: List[Coord]=[Coord(0,0),Coord(1,1)]) -> bool:` Check intersection with points, circles, rectangles, triangles, or composite hitboxes.
 
 ### 5.8 vizwiz.Object
 
@@ -693,6 +711,7 @@ Methods:
 - `def orient(a, b, c):` Calculate the orientation of three points using the 2D cross product.
 - `def on_segment(A, B, C):` Check whether point B lies on segment AC.
 - `def segments_intersect(P1, P2, Q1, Q2):` Check whether two line segments intersect, including collinear cases.
+- `def MonteCarlo(hitbox : vizwiz.Hitbox | vizwiz.HitboxObject, samples: int = 100, bound: List[vizwiz.Coord]=[vizwiz.Coord(0,0),vizwiz.Coord(1,1)]):` Turns a hitbox into a hitbox object of points using Monte Carlo sampling.
 
 Additional notes:
 - `distance()` returns a nonnegative distance.
@@ -701,6 +720,7 @@ Additional notes:
 - `on_segment()` includes segment endpoints.
 - `segments_intersect()` handles both ordinary intersections and collinear overlaps.
 - `tanhtween()` is used by the `TanhTween` interpolation class.
+- `MonteCarlo()` is used by the `HitboxMinus` and `HitboxIntersection` classes.
 
 ## 6. Examples
 Here is an example from tests/test_square.py.
