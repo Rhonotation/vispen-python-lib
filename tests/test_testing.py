@@ -20,7 +20,7 @@ engine.viz = viz
 
 display = Display(
     master=viz,
-    origin=Coord(-200, -150),
+    origin=Coord(0, 0),
     top_right=Coord(200, 150),
     id="main",
     scale=20
